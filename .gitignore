@@ -1,0 +1,15 @@
+
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+# Credentials never belong in the repository
+*.pfx
+*.p12
+*.key
+*.pem
+.env
+appsettings.*.local.json
+secrets.json
