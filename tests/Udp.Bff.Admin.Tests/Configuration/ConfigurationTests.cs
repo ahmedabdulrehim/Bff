@@ -62,6 +62,8 @@ public sealed class ConfigurationTests
     {
         var configuration = Build(new Dictionary<string, string?>
         {
+            ["EntraId:ClientCredential:Source"] = "WorkloadIdentity",
+["EntraId:ClientCredential:FederatedTokenFilePath"] = "test-token.jwt",
             ["Authentication:RequireHttpsMetadata"] = "false"
         });
 
@@ -85,6 +87,8 @@ public sealed class ConfigurationTests
             ["EntraId:TenantId"] = "11111111-1111-1111-1111-111111111111",
             ["EntraId:ClientId"] = "22222222-2222-2222-2222-222222222222",
             ["EntraId:Scope"] = "api://22222222-2222-2222-2222-222222222222/access_as_user",
+            ["EntraId:ClientCredential:Source"] = "WorkloadIdentity",
+            ["EntraId:ClientCredential:FederatedTokenFilePath"] = "test-token.jwt",
             ["Redis:ConnectionString"] = "localhost:6379"
         };
 

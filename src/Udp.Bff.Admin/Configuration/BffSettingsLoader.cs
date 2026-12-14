@@ -6,6 +6,7 @@ namespace Udp.Bff.Admin.Configuration;
 
 public static partial class BffSettingsLoader
 {
+    public const string FederatedTokenFileVariable = "AZURE_FEDERATED_TOKEN_FILE";
     public static BffSettings LoadAndValidate(
         IConfiguration configuration,
         IHostEnvironment environment)
@@ -48,6 +49,7 @@ public static partial class BffSettingsLoader
     {
         var failures = new List<string>();
         var entra = settings.EntraId;
+        ValidateCredential(entra.ClientCredential, environment, failures);
 
         if (!Uri.TryCreate(entra.Instance, UriKind.Absolute, out var instance)
             || instance.Scheme != Uri.UriSchemeHttps)
@@ -55,6 +57,10 @@ public static partial class BffSettingsLoader
             failures.Add(
                 "EntraId:Instance must be an absolute https URI (for example https://login.microsoftonline.com/).");
         }
+
+
+
+
 
         if (!IsNonEmptyGuid(entra.TenantId))
         {
@@ -138,6 +144,90 @@ public static partial class BffSettingsLoader
         }
 
         return failures;
+    }
+    private static void ValidateCredential(
+    ClientCredentialSettings credential,
+    IHostEnvironment environment,
+    List<string> failures)
+    {
+        if (string.Equals(
+            credential.Source,
+            "ClientSecret",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            failures.Add(
+                "EntraId:ClientCredential:Source 'ClientSecret' is not permitted: no client secret in any service (SS-IAM-FR-021, NFR-07). Use WorkloadIdentity, or a certificate for local development.");
+            return;
+        }
+
+        switch (credential.ParsedSource)
+        {
+            case ClientCredentialSource.WorkloadIdentity:
+                {
+                    var tokenFile = string.IsNullOrWhiteSpace(
+                        credential.FederatedTokenFilePath)
+                        ? Environment.GetEnvironmentVariable(FederatedTokenFileVariable)
+                        : credential.FederatedTokenFilePath;
+
+                    if (string.IsNullOrWhiteSpace(tokenFile))
+                    {
+                        failures.Add(
+                            $"EntraId:ClientCredential WorkloadIdentity needs {FederatedTokenFileVariable} (set by AKS workload identity) or FederatedTokenFilePath.");
+                    }
+
+                    break;
+                }
+
+            case ClientCredentialSource.CertificateFromStore:
+                {
+                    if (string.IsNullOrWhiteSpace(credential.CertificateThumbprint))
+                    {
+                        failures.Add(
+                            "EntraId:ClientCredential:CertificateThumbprint is required for CertificateFromStore.");
+                    }
+
+                    RejectInProduction(
+                        ClientCredentialSource.CertificateFromStore,
+                        environment,
+                        failures);
+
+                    break;
+                }
+
+            case ClientCredentialSource.CertificateFromPath:
+                {
+                    if (string.IsNullOrWhiteSpace(credential.CertificatePath)
+                        || !File.Exists(credential.CertificatePath))
+                    {
+                        failures.Add(
+                            "EntraId:ClientCredential:CertificatePath must name an existing PFX file for CertificateFromPath.");
+                    }
+
+                    RejectInProduction(
+                        ClientCredentialSource.CertificateFromPath,
+                        environment,
+                        failures);
+
+                    break;
+                }
+
+            default:
+                failures.Add(
+                    "EntraId:ClientCredential:Source must be WorkloadIdentity (deployed environments), or CertificateFromStore / CertificateFromPath (local development).");
+                break;
+        }
+    }
+
+    private static void RejectInProduction(
+        ClientCredentialSource source,
+        IHostEnvironment environment,
+        List<string> failures)
+    {
+        if (environment.IsProduction())
+        {
+            failures.Add(
+                $"EntraId:ClientCredential:Source {source} is not allowed in Production; use WorkloadIdentity.");
+        }
     }
 
     private static bool IsNonEmptyGuid(string? value) =>
